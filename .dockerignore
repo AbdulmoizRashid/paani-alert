@@ -1,0 +1,13 @@
+*
+!requirements-server.txt
+!api.py
+!auth.py
+!booking.py
+!services.py
+!adapters
+!core
+!data
+!client
+client/node_modules
+client/dist
+**/__pycache__

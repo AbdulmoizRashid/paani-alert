@@ -7,14 +7,24 @@ WATCH_MM = 10
 WARNING_MM = 15
 MAX_CODE_ATTEMPTS = 5
 
-REPORT_TYPES = ("Leak", "Flooded street", "Open manhole", "Sewage overflow", "Wire in water")
+REPORT_TYPES = ("Leak", "Flooded street", "Open manhole", "Sewage overflow", "Wire in water",
+                "No water supply", "Dirty water", "Container problem", "Other")
+# These belong to one household, so two nearby reports are never merged.
+PERSONAL_TYPES = ("No water supply", "Dirty water", "Container problem", "Other")
 BASE_URGENCY = {
     "Leak": 2,
     "Flooded street": 3,
     "Sewage overflow": 4,
     "Open manhole": 5,
     "Wire in water": 5,
+    "No water supply": 4,
+    "Dirty water": 3,
+    "Container problem": 2,
+    "Other": 2,
 }
+AREAS = ("Gulshan-e-Iqbal", "Gulistan-e-Jauhar", "North Nazimabad", "North Karachi",
+         "Liaquatabad", "Korangi", "Landhi", "Malir", "Orangi", "Lyari", "Saddar", "Clifton")
+GALLONS = (1000, 2000, 3000)
 TRANSITIONS = {
     ("new", "start"): "in_progress",
     ("in_progress", "submit_fix"): "fix_submitted",
@@ -35,6 +45,7 @@ def find_duplicate(reports, kind, point):
             r
             for r in reports
             if r["type"] == kind
+            and kind not in PERSONAL_TYPES
             and r["status"] != "fixed"
             and distance_m((r["lat"], r["lon"]), point) <= DUPLICATE_RADIUS_M
         ),
