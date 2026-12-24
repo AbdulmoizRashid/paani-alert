@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useApi, userToken } from '../api.js';
+import { useApi } from '../api.js';
+import { authClient } from '../auth.js';
 import { Badge, Icon, LEVEL, Notice, WarningList } from '../ui.jsx';
 import Brand from './Brand.jsx';
 import HeroBackdrop from './HeroBackdrop.jsx';
@@ -18,7 +19,7 @@ const PROMISES = [
   ['event_available', 'No blind booking', 'You choose from free times. If none is free, your request waits and you can see that.'],
 ];
 const STEPS = [
-  ['1', 'Create an account', 'Name, address, phone number and a password.'],
+  ['1', 'Create an account', 'Name, address, phone number, email and a password.'],
   ['2', 'Report or book', 'Send your problem or choose a container time.'],
   ['3', 'Track it', 'See the status on your dashboard until it is done.'],
 ];
@@ -72,7 +73,7 @@ export default function Landing() {
   const stats = useApi('/stats', 60000).data;
   const flood = useApi('/flood', 900000).data;
   const warnings = useApi('/warnings', 60000).data;
-  const signedIn = Boolean(userToken.get());
+  const signedIn = Boolean(authClient.useSession().data);
   const level = flood?.level && LEVEL[flood.level];
   const cta = signedIn ? ['/app', 'Open my dashboard'] : ['/register', 'Create free account'];
 
@@ -171,7 +172,7 @@ export default function Landing() {
       <footer className="mt-auto bg-deep-navy text-light-on-primary">
         <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-gutter-lg px-gutter-md py-section">
           <div className="max-w-md"><Brand light /><p className="mt-gutter-sm text-label-md text-light-primary-container">Independent service. Not affiliated with KW&amp;SC or the Government of Sindh.</p></div>
-          <div className="text-label-md text-light-primary-container"><p>Footage and photos: <a className="underline" href="https://www.pexels.com">Pexels</a></p><p>Official KW&amp;SC helpline: <a className="underline" href="tel:1334">1334</a></p><Link className="underline" to="/service">Service team login</Link></div>
+          <div className="text-label-md text-light-primary-container"><p>Footage and photos: <a className="underline" href="https://www.pexels.com">Pexels</a></p><p>Official KW&amp;SC helpline: <a className="underline" href="tel:1334">1334</a></p><Link className="underline" to="/service">Service team login</Link> · <Link className="underline" to="/driver">Driver login</Link></div>
         </div>
       </footer>
     </div>

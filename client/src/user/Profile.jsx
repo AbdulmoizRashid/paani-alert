@@ -10,7 +10,7 @@ export default function Profile() {
     <div className="max-w-md">
       <Title>My details</Title>
       <section className="card flex flex-col gap-gutter-md">
-        <ProfileForm initial={me} button="Save" busy={busy} onSave={(p) => run(() => api('/me', { json: p, method: 'PUT' }), 'Saved.')} />
+        <ProfileForm initial={me} lockPhone button="Save" busy={busy} onSave={(p) => run(() => api('/me', { json: p, method: 'PUT' }), 'Saved.')} />
         <Message value={message} />
       </section>
     </div>

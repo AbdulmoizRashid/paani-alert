@@ -9,7 +9,7 @@ FROM python:3.14-slim
 WORKDIR /app
 COPY requirements-server.txt ./
 RUN pip install --no-cache-dir -r requirements-server.txt
-COPY api.py auth.py booking.py services.py ./
+COPY *.py ./
 COPY adapters/ adapters/
 COPY core/ core/
 COPY data/ data/

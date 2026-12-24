@@ -1,5 +1,4 @@
 """HTTP API for the React client: a user side and a password-protected service side."""
-import hmac
 import json
 import os
 import secrets
@@ -12,26 +11,32 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
-from PIL import Image, UnidentifiedImageError
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 
 from adapters import db
 from adapters.gemini import rate_photo
 from adapters.weather import rain_next_24h
 from core import rules
 import auth
+import auth_bridge
 import booking
+import complaints_api
+import driver_api
+import orders
 import services
+from deps import (Body, current_user, existing, file_key, key_ok, linked_user, person, read_photo, service_only,
+                  signed_in)
 
 ROOT = Path(__file__).parent
 DIST = ROOT / "client" / "dist"
 SPOTS = json.loads((ROOT / "data" / "hotspots.json").read_text(encoding="utf-8"))
-MAX_UPLOAD = 8 * 1024 * 1024
 KARACHI = (24.8607, 67.0011)
 WARNING_HOURS = 24
-PHOTO_SECRET = secrets.token_bytes(32)
 
 app = FastAPI(title="Paani Alert")
+app.include_router(auth_bridge.router)
+app.include_router(driver_api.router)
+app.include_router(complaints_api.router)
 db.init()
 if os.environ.get("SEED_DEMO", "1") == "1":
     services.seed()
@@ -52,52 +57,13 @@ def setting(name, default=""):
     return values.get(name) or os.environ.get(name, default)
 
 
-def current_user(x_user_token: str = Header("")):
-    found = auth.session(x_user_token)
-    user = found and found["user_id"] and db.fetch_one("users", found["user_id"])
-    if not user:
-        raise HTTPException(401, "Please log in.")
-    return user
-
-
-def service_only(x_service_token: str = Header("")):
-    found = auth.session(x_service_token)
-    if not found or found["user_id"] is not None:
-        raise HTTPException(401, "Service login needed.")
-
-
-def existing(table, row_id):
-    row = db.fetch_one(table, row_id)
-    if not row:
-        raise HTTPException(404, "Not found.")
-    return row
-
-
-def person(user):
-    return {k: user[k] for k in ("id", "name", "address", "phone")}
-
-
-def read_photo(upload):
-    data = upload.file.read(MAX_UPLOAD + 1)
-    if len(data) > MAX_UPLOAD:
-        raise HTTPException(413, "Photo is larger than 8 MB.")
-    try:
-        return services.shrink(data)
-    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
-        raise HTTPException(400, "This file is not a readable photo.")
-
-
-def photo_key(report_id):
-    return hmac.new(PHOTO_SECRET, str(report_id).encode(), "sha256").hexdigest()[:24]
-
-
 def report_view(report):
     """Report without photo bytes or customer details."""
     return {
         **{k: v for k, v in report.items() if k not in ("photo", "fix_photo")},
         "has_photo": bool(report["photo"]),
         "has_fix_photo": bool(report["fix_photo"]),
-        "photo_key": photo_key(report["id"]),
+        "photo_key": file_key(report["id"]),
     }
 
 
@@ -108,27 +74,6 @@ def public_reports():
 
 def reporters(report_id):
     return {x["user_id"] for x in db.fetch_all("report_users") if x["report_id"] == report_id}
-
-
-def order_views(user_id=None):
-    """Orders joined with their slot and customer. The delivery code goes only to its owner."""
-    details = {d["order_id"]: d for d in db.fetch_all("order_details")}
-    slots = {s["id"]: s for s in booking.slots_with_space()}
-    users = {u["id"]: u for u in db.fetch_all("users")}
-    views = []
-    for order in reversed(db.fetch_all("requests")):
-        detail = details.get(order["id"])
-        if user_id is not None and (not detail or detail["user_id"] != user_id):
-            continue
-        view = {k: order[k] for k in ("id", "name", "area", "gallons", "status", "created_at", "delivered_at")}
-        view["address"] = detail and detail["address"]
-        view["slot"] = detail and slots.get(detail["slot_id"])
-        if user_id is None:
-            view["phone"] = detail and users[detail["user_id"]]["phone"]
-        else:
-            view["code"] = order["code"]
-        views.append(view)
-    return views
 
 
 def warning_views(for_service=False):
@@ -146,23 +91,13 @@ def warning_views(for_service=False):
     return views
 
 
-class Body(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
-
-
 class Profile(Body):
     name: str = Field(min_length=2, max_length=60)
     address: str = Field(min_length=5, max_length=200)
 
 
-class Account(Profile):
+class NewProfile(Profile):
     phone: str = Field(pattern=r"^\+?[0-9][0-9 \-]{8,16}$")
-    password: str = Field(min_length=8, max_length=100)
-
-
-class Login(Body):
-    phone: str = Field(max_length=20)
-    password: str = Field(max_length=100)
 
 
 class NewOrder(Body):
@@ -170,6 +105,8 @@ class NewOrder(Body):
     gallons: int
     address: str = Field(min_length=5, max_length=200)
     slot_id: int | None = None
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
 
 
 class NewWarning(Body):
@@ -190,6 +127,7 @@ class Slot(Body):
     start_time: clock
     end_time: clock
     capacity: int = Field(ge=1, le=100)
+    price: int = Field(ge=0, le=1_000_000)
 
 
 class Password(Body):
@@ -235,7 +173,7 @@ def stats():
 @app.get("/api/reports/{report_id}/photo/{which}")
 def photo(report_id: int, which: str, key: str = ""):
     report = db.fetch_one("reports", report_id)
-    if report and report["type"] in rules.PERSONAL_TYPES and not hmac.compare_digest(key.encode(), photo_key(report_id).encode()):
+    if report and report["type"] in rules.PERSONAL_TYPES and not key_ok(report_id, key):
         report = None
     data = report and report.get({"before": "photo", "after": "fix_photo"}.get(which, ""))
     if not data:
@@ -268,37 +206,27 @@ def flood(
 # ---------- user side ----------
 
 @app.post("/api/users")
-def register(body: Account, request: Request):
-    address = f"register:{request.client.host}"
-    if auth.blocked(address, limit=20):
-        raise HTTPException(429, "Too many new accounts from here. Try again later.")
-    login = auth.login_id(body.phone)
-    if any(c["login"] == login for c in db.fetch_all("credentials")):
-        raise HTTPException(409, "This phone number already has an account. Log in instead.")
-    auth.note_attempt(address)
-    record = {**body.model_dump(exclude={"password"}), "token_hash": secrets.token_hex(32), "created_at": db.now()}
+def create_profile(body: NewProfile, account=Depends(signed_in)):
+    """Water-service details for a Better Auth account."""
+    if linked_user(account["id"]):
+        raise HTTPException(409, "Your details are already saved.")
+    record = {**body.model_dump(), "token_hash": secrets.token_hex(32), "created_at": db.now()}
     user_id = db.insert("users", record)
-    db.insert("credentials", {"user_id": user_id, "login": login, "password_hash": auth.hash_password(body.password)})
-    return {"token": auth.start_session(user_id)}
+    db.insert("auth_links", {"auth_user_id": account["id"], "user_id": user_id, "email": account["email"]})
+    return {"ok": True}
 
 
-@app.post("/api/login")
-def user_login(body: Login):
-    login = auth.login_id(body.phone)
-    if auth.blocked(login):
-        raise HTTPException(429, "Too many wrong tries. Wait 5 minutes.")
-    account = next((c for c in db.fetch_all("credentials") if c["login"] == login), None)
-    if not account or not auth.check_password(body.password, account["password_hash"]):
-        auth.note_attempt(login)
-        raise HTTPException(403, "Wrong phone number or password.")
-    return {"token": auth.start_session(account["user_id"])}
+class Logout(Body):
+    role: str
 
 
 @app.post("/api/logout")
-def logout(x_user_token: str = Header(""), x_service_token: str = Header("")):
-    for token in (x_user_token, x_service_token):
-        if token:
-            auth.end_session(token)
+def logout(body: Logout, x_service_token: str = Header(""), x_driver_token: str = Header("")):
+    """Service and driver sessions. Customers sign out through /api/auth."""
+    if body.role == "service":
+        auth.end_session(x_service_token)
+    elif body.role == "driver":
+        auth.end_driver_session(x_driver_token)
     return {"ok": True}
 
 
@@ -358,23 +286,24 @@ def available_slots(area: str, gallons: int, user=Depends(current_user)):
 
 @app.get("/api/me/orders")
 def my_orders(user=Depends(current_user)):
-    return order_views(user["id"])
+    return orders.views(user_id=user["id"])
 
 
 @app.post("/api/me/orders")
 def place_order(body: NewOrder, user=Depends(current_user)):
     check_place(body.area, body.gallons)
-    order_id = booking.order(user, body.area, body.gallons, body.address, body.slot_id)
+    order_id = booking.order(user, body.area, body.gallons, body.address, body.slot_id, (body.lat, body.lon))
     if order_id is None:
         raise HTTPException(409, "This time is no longer available. Choose another.")
-    return next(o for o in order_views(user["id"]) if o["id"] == order_id)
+    return next(o for o in orders.views(user_id=user["id"]) if o["id"] == order_id)
 
 
 @app.post("/api/me/orders/{order_id}/dispute")
 def dispute(order_id: int, user=Depends(current_user)):
-    if not any(o["id"] == order_id for o in order_views(user["id"])):
+    if not any(o["id"] == order_id for o in orders.views(user_id=user["id"])):
         raise HTTPException(404, "Order not found.")
     services.dispute_delivery(order_id)
+    orders.forget_location(order_id)
     return {"status": "disputed"}
 
 
@@ -434,7 +363,7 @@ def service_users():
 
 @app.get("/api/service/orders", **service)
 def service_orders():
-    return order_views()
+    return orders.views()
 
 
 @app.post("/api/service/orders/{order_id}/assign", **service)
@@ -449,6 +378,8 @@ def close(order_id: int, body: CodeEntry):
     status = services.close_delivery(order_id, body.code)
     if status == "missing":
         raise HTTPException(404, "Order not found.")
+    if status != "pending":
+        orders.forget_location(order_id)
     return {"status": status}
 
 
@@ -458,6 +389,9 @@ def reopen(order_id: int):
     if existing("requests", order_id)["status"] != "disputed":
         raise HTTPException(409, "Only disputed orders can be reopened.")
     db.update("requests", order_id, {"status": "pending", "attempts": 0, "delivered_at": None})
+    trip = booking.trip_for(order_id)
+    if trip:
+        db.update("trips", trip["id"], {"departed_at": None, "new_eta": None, "delay_reason": None})
     return {"ok": True}
 
 

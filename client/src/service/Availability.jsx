@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, useAction, useApi } from '../api.js';
 import { Field, Loading, Message, Title, slotText } from '../ui.jsx';
 
-const EMPTY = { provider_id: '', area: 'Gulshan-e-Iqbal', gallons: 2000, date: '', start_time: '09:00', end_time: '12:00', capacity: 1 };
+const EMPTY = { provider_id: '', area: 'Gulshan-e-Iqbal', gallons: 2000, date: '', start_time: '09:00', end_time: '12:00', capacity: 1, price: '' };
 
 export default function Availability() {
   const meta = useApi('/meta', 3600000);
@@ -45,6 +45,7 @@ export default function Availability() {
             <Field label="To"><input type="time" {...bind('end_time')} /></Field>
           </div>
           <Field label="How many containers?"><input type="number" min="1" max="100" {...bind('capacity')} /></Field>
+          <Field label="Price per container (Rs)"><input type="number" min="0" {...bind('price')} /></Field>
           <button className="btn-primary" disabled={busy}>Add availability</button>
         </form>
       </div>
@@ -53,7 +54,7 @@ export default function Availability() {
         <Loading state={slots} empty="Nothing added yet.">
           {slots.data?.map((s) => (
             <div key={s.id} className="flex flex-wrap items-center justify-between gap-gutter-md border-b border-light-outline-variant py-gutter-sm last:border-0">
-              <span><b className="text-deep-navy">{slotText(s)}</b> · {s.area} · {s.gallons} gal · {s.provider} · {s.free} of {s.capacity} free</span>
+              <span><b className="text-deep-navy">{slotText(s)}</b> · {s.area} · {s.gallons} gal · {s.provider} · Rs {s.price} · {s.free} of {s.capacity} free</span>
               {s.free === s.capacity && <button type="button" className="btn-soft" disabled={busy} onClick={() => run(() => api(`/service/slots/${s.id}`, { method: 'DELETE' }))}>Remove</button>}
             </div>
           ))}

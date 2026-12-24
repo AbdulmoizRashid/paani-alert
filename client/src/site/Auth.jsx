@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { api, useAction, userToken } from '../api.js';
+import { api, useAction } from '../api.js';
+import { authClient, must } from '../auth.js';
 import ProfileForm from '../user/ProfileForm.jsx';
 import { Field, Message } from '../ui.jsx';
 import Brand from './Brand.jsx';
@@ -16,25 +17,16 @@ const Frame = ({ title, sub, children }) => (
   </div>
 );
 
-function useSignIn() {
-  const navigate = useNavigate();
-  const action = useAction();
-  const signIn = (path, body) => action.run(async () => {
-    userToken.set((await api(path, { json: body })).token);
-    navigate('/app');
-  });
-  return { ...action, signIn };
-}
-
 export function LoginPage() {
-  const { busy, message, signIn } = useSignIn();
-  const [phone, setPhone] = useState('');
+  const { data: session } = authClient.useSession();
+  const { busy, message, run } = useAction();
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  if (userToken.get()) return <Navigate to="/app" replace />;
+  if (session) return <Navigate to="/app" replace />;
   return (
-    <Frame title="Log in" sub="Apne phone number se login karein">
-      <form className="flex flex-col gap-gutter-md" onSubmit={(e) => { e.preventDefault(); signIn('/login', { phone, password }); }}>
-        <Field label="Phone number"><input className="field" type="tel" required autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
+    <Frame title="Log in" sub="Apne email se login karein">
+      <form className="flex flex-col gap-gutter-md" onSubmit={(e) => { e.preventDefault(); run(() => must(authClient.signIn.email({ email, password }))); }}>
+        <Field label="Email"><input className="field" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
         <Field label="Password"><input className="field" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
         <button className="btn-primary py-gutter-md text-label-lg" disabled={busy}>Log in</button>
         <Message value={message} />
@@ -45,11 +37,17 @@ export function LoginPage() {
 }
 
 export function RegisterPage() {
-  const { busy, message, signIn } = useSignIn();
-  if (userToken.get()) return <Navigate to="/app" replace />;
+  const navigate = useNavigate();
+  const { busy, message, run } = useAction();
+  const create = ({ name, address, phone, email, password }) => run(async () => {
+    await must(authClient.signUp.email({ name, email, password }));
+    // If this fails, the dashboard asks for the details again.
+    await api('/users', { json: { name, address, phone } }).catch(() => {});
+    navigate('/app');
+  });
   return (
     <Frame title="Create your account" sub="Apni maloomat likhein. The service team uses them to reach you.">
-      <ProfileForm button="Create account" busy={busy} onSave={(form) => signIn('/users', form)} />
+      <ProfileForm withAccount button="Create account" busy={busy} onSave={create} />
       <Message value={message} />
       <p>Already registered? <Link to="/login" className="text-light-secondary underline">Log in</Link></p>
     </Frame>

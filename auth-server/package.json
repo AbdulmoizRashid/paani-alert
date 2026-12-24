@@ -1,0 +1,12 @@
+{
+  "name": "paani-alert-auth",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=../.env server.js"
+  },
+  "dependencies": {
+    "@better-auth/infra": "^0.4.36",
+    "better-auth": "^1.7.32"
+  }
+}

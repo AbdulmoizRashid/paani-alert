@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, serviceToken, useAction, useApi } from '../api.js';
+import { api, logoutSide, serviceToken, useAction, useApi } from '../api.js';
 import Shell from '../Shell.jsx';
 import { Field, Message, Notice } from '../ui.jsx';
 
@@ -8,6 +8,8 @@ const LINKS = [
   ['/service', 'dashboard', 'Overview'],
   ['/service/reports', 'assignment', 'Reports'],
   ['/service/orders', 'local_shipping', 'Orders'],
+  ['/service/drivers', 'badge', 'Drivers'],
+  ['/service/complaints', 'support_agent', 'Complaints'],
   ['/service/availability', 'event_available', 'Availability'],
   ['/service/users', 'group', 'Users'],
   ['/service/warnings', 'thunderstorm', 'Flood warnings'],
@@ -38,7 +40,7 @@ function Login({ onDone }) {
 
 function Signed({ onSignOut }) {
   const check = useApi('/service/providers', 30000);
-  const logout = () => api('/logout', { method: 'POST' }).catch(() => {}).finally(onSignOut);
+  const logout = () => logoutSide('service', onSignOut);
   useEffect(() => {
     if (check.status === 401) onSignOut();
   }, [check.status, onSignOut]);

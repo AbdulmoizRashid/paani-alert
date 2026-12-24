@@ -1,5 +1,6 @@
 import { Link, useOutletContext } from 'react-router-dom';
 import { useApi } from '../api.js';
+import { STAGE } from '../shared/format.js';
 import { Badge, Icon, Loading, Title, WarningList, slotText } from '../ui.jsx';
 
 export default function Dashboard() {
@@ -32,7 +33,7 @@ export default function Dashboard() {
             {orders.data?.slice(0, 4).map((o) => (
               <Link key={o.id} to="/app/order" className="border-b border-light-outline-variant py-gutter-sm last:border-0">
                 <b className="text-deep-navy">#{o.id} · {o.gallons} gallons</b>
-                <span className="muted block">{o.status === 'pending' ? (o.slot ? `Confirmed: ${slotText(o.slot)}` : 'Waiting for availability') : o.status}</span>
+                <span className="muted block">{o.late ? 'Late · ' : ''}{STAGE[o.stage]}{o.status === 'pending' && o.slot ? `: ${slotText(o.slot)}` : ''}</span>
               </Link>
             ))}
           </Loading>
