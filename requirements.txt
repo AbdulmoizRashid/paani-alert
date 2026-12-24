@@ -1,0 +1,7 @@
+streamlit>=1.40
+streamlit-folium
+folium
+streamlit-js-eval
+google-genai
+requests
+pillow

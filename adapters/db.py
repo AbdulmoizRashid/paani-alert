@@ -1,0 +1,65 @@
+"""SQLite access. Every function opens its own short connection."""
+import sqlite3
+from contextlib import closing
+from datetime import datetime, timezone
+from pathlib import Path
+
+DB_PATH = Path(__file__).resolve().parent.parent / "paani.db"
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    type TEXT NOT NULL, note TEXT, lat REAL NOT NULL, lon REAL NOT NULL,
+    photo BLOB, fix_photo BLOB,
+    urgency INTEGER NOT NULL, reason TEXT, by_ai INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'new', confirms INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL, area TEXT NOT NULL, gallons INTEGER NOT NULL,
+    code TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL, delivered_at TEXT
+);
+"""
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def run(sql, params=(), path=None):
+    """Execute one statement. Return rows as dicts, or the new row id for inserts."""
+    with closing(sqlite3.connect(path or DB_PATH)) as con, con:
+        con.row_factory = sqlite3.Row
+        cur = con.execute(sql, params)
+        if sql.lstrip().upper().startswith("INSERT"):
+            return cur.lastrowid
+        return [dict(row) for row in cur.fetchall()]
+
+
+def init(path=None):
+    with closing(sqlite3.connect(path or DB_PATH)) as con, con:
+        con.executescript(SCHEMA)
+
+
+def insert(table, record, path=None):
+    """Table and column names come from our own code, never from user input."""
+    columns = ", ".join(record)
+    marks = ", ".join("?" for _ in record)
+    return run(f"INSERT INTO {table} ({columns}) VALUES ({marks})", tuple(record.values()), path)
+
+
+def update(table, row_id, changes, path=None):
+    assignments = ", ".join(f"{column} = ?" for column in changes)
+    run(f"UPDATE {table} SET {assignments} WHERE id = ?", (*changes.values(), row_id), path)
+
+
+def fetch_all(table, path=None):
+    return run(f"SELECT * FROM {table} ORDER BY id", path=path)
+
+
+def fetch_one(table, row_id, path=None):
+    rows = run(f"SELECT * FROM {table} WHERE id = ?", (row_id,), path)
+    return rows[0] if rows else None

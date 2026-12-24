@@ -1,0 +1,14 @@
+[
+ {"name": "Tower", "lat": 24.8492, "lon": 66.9970},
+ {"name": "I.I. Chundrigar Road", "lat": 24.8505, "lon": 67.0050},
+ {"name": "Shaheen Complex", "lat": 24.8510, "lon": 67.0130},
+ {"name": "PIDC", "lat": 24.8495, "lon": 67.0240},
+ {"name": "FTC Flyover", "lat": 24.8585, "lon": 67.0520},
+ {"name": "Nursery", "lat": 24.8620, "lon": 67.0640},
+ {"name": "Karsaz", "lat": 24.8780, "lon": 67.0940},
+ {"name": "Gurumandir", "lat": 24.8805, "lon": 67.0390},
+ {"name": "Civic Centre", "lat": 24.9000, "lon": 67.0720},
+ {"name": "NIPA Chowrangi", "lat": 24.9175, "lon": 67.0970},
+ {"name": "Liaquatabad No. 10", "lat": 24.9110, "lon": 67.0430},
+ {"name": "Karimabad Flyover", "lat": 24.9230, "lon": 67.0620}
+]
