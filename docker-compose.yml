@@ -1,8 +1,17 @@
 services:
+  auth:
+    build: ./auth-server
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      BETTER_AUTH_URL: https://${DOMAIN}
+    volumes: ["paani-data:/data"]
   app:
     build: .
     restart: unless-stopped
     env_file: .env
+    environment:
+      AUTH_URL: http://auth:3000
     volumes: ["paani-data:/data"]
   https:
     image: caddy:2

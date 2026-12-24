@@ -1,20 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
 
-// The user token stays on this device; the service login ends when the tab closes.
-export const userToken = {
-  get: () => localStorage.getItem('paani.user'),
-  set: (t) => (t ? localStorage.setItem('paani.user', t) : localStorage.removeItem('paani.user')),
-};
+// Customers use a Better Auth session cookie (auth.js). Service and driver logins use these.
 export const serviceToken = {
   get: () => sessionStorage.getItem('paani.service'),
   set: (t) => (t ? sessionStorage.setItem('paani.service', t) : sessionStorage.removeItem('paani.service')),
 };
 
+export const driverToken = {
+  get: () => localStorage.getItem('paani.driver'),
+  set: (t) => (t ? localStorage.setItem('paani.driver', t) : localStorage.removeItem('paani.driver')),
+};
+
+/** Ends only this side's session, then clears it. */
+export const logoutSide = (role, done) => api('/logout', { json: { role } }).catch(() => {}).finally(done);
+
 export async function api(path, { json, form, method } = {}) {
   const body = json ? JSON.stringify(json) : form;
   const headers = json ? { 'Content-Type': 'application/json' } : {};
-  if (userToken.get()) headers['X-User-Token'] = userToken.get();
   if (serviceToken.get()) headers['X-Service-Token'] = serviceToken.get();
+  if (driverToken.get()) headers['X-Driver-Token'] = driverToken.get();
   const response = await fetch(`/api${path}`, { method: method ?? (body ? 'POST' : 'GET'), headers, body });
   const data = await response.json().catch(() => null);
   if (!response.ok) {

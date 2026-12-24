@@ -1,9 +1,6 @@
 *
 !requirements-server.txt
-!api.py
-!auth.py
-!booking.py
-!services.py
+!*.py
 !adapters
 !core
 !data

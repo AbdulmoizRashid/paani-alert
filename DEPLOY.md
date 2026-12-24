@@ -14,6 +14,8 @@ You need: a Google Cloud project with billing turned on, and a domain name (for 
    ```
    DOMAIN=your-domain.example
    SERVICE_PASSWORD=choose-a-long-password
+   BETTER_AUTH_SECRET=at-least-32-random-characters
+   BETTER_AUTH_API_KEY=from-the-better-auth-dashboard
    GEMINI_API_KEY=optional
    ```
 
@@ -26,6 +28,10 @@ Back up the data: `sudo docker compose cp app:/data/paani.db ./backup.db`
 
 ## Before real users
 
-- Phone numbers are not verified by SMS, and there is no "forgot password" yet.
+- HTTPS is required: phones block location and microphone on plain HTTP.
+
+- Emails and phone numbers are not verified, and there is no "forgot password" yet.
+- In the Better Auth dashboard, set the app URL to `https://your-domain.example` (auth is at `/api/auth`).
+- Back up accounts too: `/data/auth.db`.
 - Publish a privacy notice: the app stores names, phones, addresses and locations.
 - Run a single app process. The booking lock and login limits live in memory.

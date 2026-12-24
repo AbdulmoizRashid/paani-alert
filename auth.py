@@ -59,3 +59,23 @@ def session(token):
 
 def end_session(token):
     db.run("DELETE FROM sessions WHERE token_hash = ?", (digest(token),))
+
+
+def start_driver_session(driver_id):
+    token = secrets.token_urlsafe(32)
+    expires = (datetime.now(timezone.utc) + timedelta(days=USER_DAYS)).isoformat(timespec="seconds")
+    db.insert("driver_sessions", {"token_hash": digest(token), "driver_id": driver_id, "expires_at": expires})
+    return token
+
+
+def driver_session(token):
+    rows = db.run("SELECT * FROM driver_sessions WHERE token_hash = ? AND expires_at > ?", (digest(token), db.now()))
+    return rows[0]["driver_id"] if rows else None
+
+
+def end_driver_session(token):
+    db.run("DELETE FROM driver_sessions WHERE token_hash = ?", (digest(token),))
+
+
+def end_all_driver_sessions(driver_id):
+    db.run("DELETE FROM driver_sessions WHERE driver_id = ?", (driver_id,))

@@ -36,6 +36,45 @@ CREATE TABLE IF NOT EXISTS sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     token_hash TEXT NOT NULL UNIQUE, user_id INTEGER, expires_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS drivers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL, phone TEXT NOT NULL, login TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
+    vehicle TEXT NOT NULL, provider_id INTEGER NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS driver_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    token_hash TEXT NOT NULL UNIQUE, driver_id INTEGER NOT NULL, expires_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS trips (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL UNIQUE, driver_id INTEGER, lat REAL, lon REAL, price INTEGER,
+    confirmed_at TEXT, departed_at TEXT, new_eta TEXT, delay_reason TEXT,
+    driver_lat REAL, driver_lon REAL, driver_at TEXT
+);
+CREATE TABLE IF NOT EXISTS complaints (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL, role TEXT NOT NULL, author_id INTEGER NOT NULL,
+    category TEXT NOT NULL, note TEXT, photo BLOB, voice BLOB, voice_type TEXT,
+    priority TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open',
+    created_at TEXT NOT NULL, answered_at TEXT, solved_at TEXT, closed_at TEXT
+);
+CREATE TABLE IF NOT EXISTS complaint_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    complaint_id INTEGER NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL,
+    status TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ratings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL UNIQUE, stars INTEGER NOT NULL, comment TEXT, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS auth_links (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    auth_user_id TEXT NOT NULL UNIQUE, user_id INTEGER NOT NULL UNIQUE, email TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS report_users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     report_id INTEGER NOT NULL, user_id INTEGER NOT NULL
@@ -80,6 +119,9 @@ def run(sql, params=(), path=None):
 def init(path=None):
     with closing(sqlite3.connect(path or DB_PATH)) as con, con:
         con.executescript(SCHEMA)
+        # Columns added after the first release: keep existing data.
+        if "price" not in [row[1] for row in con.execute("PRAGMA table_info(slots)")]:
+            con.execute("ALTER TABLE slots ADD COLUMN price INTEGER NOT NULL DEFAULT 0")
 
 
 def insert(table, record, path=None):

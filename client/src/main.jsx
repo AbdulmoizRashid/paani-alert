@@ -11,6 +11,13 @@ import Order from './user/Order.jsx';
 import Warnings from './user/Warnings.jsx';
 import MapPage from './user/MapPage.jsx';
 import Profile from './user/Profile.jsx';
+import Complaints from './user/Complaints.jsx';
+import Receipt from './user/Receipt.jsx';
+import DriverApp from './driver/DriverApp.jsx';
+import Trips from './driver/Trips.jsx';
+import DriverComplaints from './driver/Complaints.jsx';
+import Drivers from './service/Drivers.jsx';
+import ServiceComplaints from './service/Complaints.jsx';
 import ServiceApp from './service/ServiceApp.jsx';
 import Overview from './service/Overview.jsx';
 import Reports from './service/Reports.jsx';
@@ -32,6 +39,12 @@ createRoot(document.getElementById('root')).render(
         <Route path="warnings" element={<Warnings />} />
         <Route path="map" element={<MapPage />} />
         <Route path="profile" element={<Profile />} />
+        <Route path="complaints" element={<Complaints />} />
+        <Route path="receipt/:id" element={<Receipt />} />
+      </Route>
+      <Route path="/driver" element={<DriverApp />}>
+        <Route index element={<Trips />} />
+        <Route path="complaints" element={<DriverComplaints />} />
       </Route>
       <Route path="/service" element={<ServiceApp />}>
         <Route index element={<Overview />} />
@@ -39,6 +52,8 @@ createRoot(document.getElementById('root')).render(
         <Route path="orders" element={<Orders />} />
         <Route path="availability" element={<Availability />} />
         <Route path="users" element={<Users />} />
+        <Route path="drivers" element={<Drivers />} />
+        <Route path="complaints" element={<ServiceComplaints />} />
         <Route path="warnings" element={<ServiceWarnings />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

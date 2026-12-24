@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { api, useApi, userToken } from '../api.js';
+import { api, useAction, useApi } from '../api.js';
+import { authClient } from '../auth.js';
+import ProfileForm from './ProfileForm.jsx';
 import Shell from '../Shell.jsx';
 import { Icon, LEVEL, Message, Notice } from '../ui.jsx';
 
@@ -8,18 +9,28 @@ const LINKS = [
   ['/app', 'dashboard', 'Dashboard', 'Mera page'],
   ['/app/report', 'add_a_photo', 'Report a problem', 'Masla batayein'],
   ['/app/order', 'local_shipping', 'Order container', 'Container mangwayein'],
+  ['/app/complaints', 'support_agent', 'Complaints', 'Shikayat'],
   ['/app/warnings', 'thunderstorm', 'Flood warnings', 'Barish alert'],
   ['/app/map', 'map', 'Map', 'Naqsha'],
   ['/app/profile', 'person', 'My details', 'Meri maloomat'],
 ];
 
-function Signed({ onSignOut }) {
-  const logout = () => api('/logout', { method: 'POST' }).catch(() => {}).finally(onSignOut);
+function Signed({ logout, suggestedName }) {
   const me = useApi('/me', 60000);
   const flood = useApi('/flood', 900000);
-  useEffect(() => {
-    if (me.status === 401) onSignOut();
-  }, [me.status, onSignOut]);
+  const { busy, message, run } = useAction(me.reload);
+  if (me.status === 409) {
+    return (
+      <div className="mx-auto max-w-md p-gutter-md">
+        <section className="card flex flex-col gap-gutter-md">
+          <h1 className="title">Apni maloomat mukammal karein</h1>
+          <ProfileForm initial={{ name: suggestedName }} button="Save" busy={busy} onSave={({ name, address, phone }) => run(() => api('/users', { json: { name, address, phone } }))} />
+          <Message value={message} />
+          <button type="button" className="btn-soft" onClick={logout}>Log out</button>
+        </section>
+      </div>
+    );
+  }
   if (!me.data) return <div className="p-gutter-xl"><Notice error={me.error}>Loading…</Notice></div>;
   return (
     <Shell
@@ -42,7 +53,8 @@ function Signed({ onSignOut }) {
 }
 
 export default function UserApp() {
-  const [signedIn, setSignedIn] = useState(Boolean(userToken.get()));
-  const [signOut] = useState(() => () => { userToken.set(null); setSignedIn(false); });
-  return signedIn ? <Signed onSignOut={signOut} /> : <Navigate to="/login" replace />;
+  const { data: session, isPending } = authClient.useSession();
+  if (isPending) return <div className="p-gutter-xl"><Notice>Loading…</Notice></div>;
+  if (!session) return <Navigate to="/login" replace />;
+  return <Signed suggestedName={session.user.name} logout={() => authClient.signOut()} />;
 }
