@@ -1,0 +1,15 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes: ["paani-data:/data"]
+  https:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    command: caddy reverse-proxy --from ${DOMAIN} --to app:8080
+    volumes: ["caddy-data:/data"]
+volumes:
+  paani-data:
+  caddy-data:

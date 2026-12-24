@@ -1,0 +1,16 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer components {
+  .card { @apply bg-light-surface-container-lowest rounded-lg border border-light-outline-variant p-gutter-lg shadow-sm; }
+  .btn { @apply rounded-md px-gutter-md py-gutter-sm font-label text-label-md disabled:opacity-50; }
+  .btn-primary { @apply btn bg-deep-navy text-light-on-primary; }
+  .btn-soft { @apply btn bg-light-surface-container-low text-deep-navy; }
+  .field { @apply w-full rounded-md border-light-outline-variant bg-light-surface-container-lowest font-body text-body-md; }
+  .title { @apply font-headline text-headline-md text-deep-navy; }
+  .muted { @apply font-label text-label-md text-light-on-surface-variant; }
+}
+
+.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; white-space: nowrap; vertical-align: middle; }
+.leaflet-container { height: 100%; width: 100%; border-radius: 12px; z-index: 0; }

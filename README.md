@@ -15,20 +15,38 @@ Water problems go unreported, streets flood before anyone is warned, and tanker 
 - **Tanker:** shows your place in the queue. The order closes only with your delivery code.
 - **Flood warning:** uses the rain forecast and known waterlogging spots.
 
+## Two sides
+
+- **Website** (`/`): services, live flood alerts, report tracking.
+- **User side** (`/app`): register with phone and password, then report a problem, book a water container, see and add flood warnings.
+- **Service side** (`/service`): password login. See reports with customer details, add container providers and available times, assign and close orders, publish and verify warnings.
+
+Set the service password in `.streamlit/secrets.toml` (never commit it): `SERVICE_PASSWORD = "..."`
+
 ## Tech stack
 
-Python, Streamlit, Folium (OpenStreetMap), SQLite, Google Gemini API, Open-Meteo.
+React, Vite, Tailwind CSS and Leaflet (OpenStreetMap) for the web app, built from our Stitch design. FastAPI, SQLite, Google Gemini API and Open-Meteo behind it.
 
-Written in a functional style: pure rules in `core/rules.py`, side effects in `adapters/`, use cases in `services.py`, screens in `views/`.
+Written in a functional style: pure rules in `core/rules.py`, side effects in `adapters/`, use cases in `services.py`, HTTP API in `api.py`, screens in `client/src/`.
 
 ## Run it
 
+Needs Python and Node.js.
+
 ```
-python -m venv .venv
-.venv\Scripts\activate
 pip install -r requirements.txt
-streamlit run app.py
+cd client
+npm install
+npm run build
+cd ..
+python -m uvicorn api:app --port 8000
 ```
+
+Open http://127.0.0.1:8000
+
+While changing the React code, keep the server running and also run `npm run dev` inside `client/`.
+
+The older Streamlit screens in `views/` still work with `streamlit run app.py`.
 
 For Gemini, create `.streamlit/secrets.toml` (never commit it):
 
@@ -43,7 +61,7 @@ Tests: `pip install pytest`, then `python -m pytest`.
 
 ## Demo limits
 
-- No login: staff and driver screens are open.
+- Phone numbers are not verified by SMS and there is no password reset. The old Streamlit staff screen has no login.
 - No KWSC data connection. The queue is our own.
 - The 30 minutes per delivery estimate is an assumption.
 - Flood spot coordinates are approximate, and only some of the 19 reported spots are included.
@@ -63,3 +81,7 @@ Claude (Anthropic) was used for research, planning and writing the code. Google 
 ## Team
 
 Add each member's name and contribution.
+
+## Deploy
+
+See [DEPLOY.md](DEPLOY.md).

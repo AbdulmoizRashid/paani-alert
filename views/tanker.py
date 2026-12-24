@@ -1,11 +1,8 @@
 import streamlit as st
 
 from adapters import db
-from core.rules import eta_minutes, queue_position
+from core.rules import AREAS, GALLONS, eta_minutes, queue_position
 from services import dispute_delivery, request_tanker
-
-AREAS = ("Gulshan-e-Iqbal", "Gulistan-e-Jauhar", "North Nazimabad", "North Karachi",
-         "Liaquatabad", "Korangi", "Landhi", "Malir", "Orangi", "Lyari", "Saddar", "Clifton")
 
 
 def show_order(order_id, orders):
@@ -31,7 +28,7 @@ def render():
     with st.form("tanker", clear_on_submit=True):
         name = st.text_input("Your name", max_chars=60)
         area = st.selectbox("Area", AREAS)
-        gallons = st.selectbox("Gallons", (1000, 2000, 3000))
+        gallons = st.selectbox("Gallons", GALLONS)
         sent = st.form_submit_button("Request tanker", type="primary")
     mine = st.session_state.setdefault("my_orders", [])
     if sent:

@@ -1,10 +1,11 @@
 """SQLite access. Every function opens its own short connection."""
+import os
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
-DB_PATH = Path(__file__).resolve().parent.parent / "paani.db"
+DB_PATH = Path(os.environ.get("PAANI_DB") or Path(__file__).resolve().parent.parent / "paani.db")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS reports (
@@ -21,6 +22,43 @@ CREATE TABLE IF NOT EXISTS requests (
     code TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
     attempts INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL, delivered_at TEXT
+);
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL, address TEXT NOT NULL, phone TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS credentials (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL UNIQUE, login TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    token_hash TEXT NOT NULL UNIQUE, user_id INTEGER, expires_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS report_users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id INTEGER NOT NULL, user_id INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS providers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL, phone TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS slots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    provider_id INTEGER NOT NULL, area TEXT NOT NULL, gallons INTEGER NOT NULL,
+    date TEXT NOT NULL, start_time TEXT NOT NULL, end_time TEXT NOT NULL,
+    capacity INTEGER NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS order_details (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL UNIQUE, user_id INTEGER NOT NULL,
+    slot_id INTEGER, address TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS warnings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    area TEXT NOT NULL, message TEXT NOT NULL, user_id INTEGER,
+    verified INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
 );
 """
 
@@ -54,6 +92,10 @@ def insert(table, record, path=None):
 def update(table, row_id, changes, path=None):
     assignments = ", ".join(f"{column} = ?" for column in changes)
     run(f"UPDATE {table} SET {assignments} WHERE id = ?", (*changes.values(), row_id), path)
+
+
+def delete(table, row_id, path=None):
+    run(f"DELETE FROM {table} WHERE id = ?", (row_id,), path)
 
 
 def fetch_all(table, path=None):
