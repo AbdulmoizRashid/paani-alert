@@ -1,0 +1,83 @@
+name: CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Python tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements-server.txt
+      - run: pip install -r requirements-server.txt pytest httpx
+      - run: python -m pytest -q
+
+  build:
+    name: Build website and sign-in server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            client/package-lock.json
+            auth-server/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: client
+      - run: npm ci --omit=dev && node --check server.js
+        working-directory: auth-server
+
+  docker:
+    name: Docker smoke test
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Write throwaway settings
+        run: |
+          printf 'DOMAIN=localhost\nSERVICE_PASSWORD=ci-only-password\nBETTER_AUTH_SECRET=%s\n' "$(openssl rand -hex 32)" > .env
+      - run: docker compose up -d --build auth app
+      - name: App and sign-in answer
+        run: bash deploy/healthcheck.sh
+      - if: failure()
+        run: docker compose logs --tail=100
+
+  deploy:
+    name: Deploy to the VM
+    needs: docker
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      VM_HOST: ${{ secrets.VM_HOST }}
+      VM_USER: ${{ secrets.VM_USER }}
+      VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+      VM_KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
+    steps:
+      - name: Skip until the VM secrets are set
+        if: env.VM_SSH_KEY == ''
+        run: echo "::warning::Not deployed. Add the VM_* secrets, see DEPLOY.md."
+      - name: Pull, rebuild and check
+        if: env.VM_SSH_KEY != ''
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VM_SSH_KEY" > ~/.ssh/vm && chmod 600 ~/.ssh/vm
+          printf '%s\n' "$VM_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/vm "$VM_USER@$VM_HOST" \
+            'cd ~/paani-alert && git pull --ff-only && sudo docker compose up -d --build --remove-orphans && sudo bash deploy/healthcheck.sh && sudo docker image prune -f'
