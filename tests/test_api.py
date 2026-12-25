@@ -198,3 +198,73 @@ def test_overdue_targets():
     assert not rules.is_past(answer_by, "2026-01-01T00:29:00+00:00")
     assert rules.is_past(answer_by, "2026-01-01T00:31:00+00:00")
     assert rules.is_past(solve_by, "2026-01-01T04:01:00+00:00")
+
+
+def test_assistant_sends_statuses_but_no_personal_details(client, monkeypatch):
+    import api
+    import assistant
+
+    assistant.reset_limits()
+    seen = []
+    monkeypatch.setattr(api, "setting", lambda name, default="": "test-key" if name == "GEMINI_API_KEY" else default)
+    monkeypatch.setattr(api, "chat", lambda key, model, instructions, messages: seen.append(instructions) or "Theek hai")
+    monkeypatch.setattr(api, "rain_next_24h", lambda lat, lon: None)
+    ask = {"messages": [{"role": "user", "text": "Mera order kahan hai?"}]}
+
+    me = user(client, "Zubaida")
+    order = {"area": "Malir", "gallons": 1000, "address": "House 1, Block 2", "lat": 24.9, "lon": 67.2}
+    made = client.post("/api/me/orders", json=order, headers=me).json()
+
+    assert client.post("/api/assistant", json=ask, headers=me).json() == {"reply": "Theek hai"}
+    assert f"order #{made['id']}: 1000 gallons, waiting" in seen[-1]
+    for private in ("Zubaida", "House 1", "0300 0000000", made["code"]):
+        assert private not in seen[-1].split("DATA\n")[1]
+
+    client.post("/api/assistant", json=ask)
+    assert "not logged in" in seen[-1] and "order #" not in seen[-1]
+
+
+def test_assistant_is_limited_and_off_without_a_key(client, monkeypatch):
+    import api
+    import assistant
+
+    assistant.reset_limits()
+    ask = {"messages": [{"role": "user", "text": "hello"}]}
+    assert client.post("/api/assistant", json=ask).status_code == 503  # the fixture has no key
+    monkeypatch.setattr(api, "setting", lambda name, default="": "test-key" if name == "GEMINI_API_KEY" else default)
+    monkeypatch.setattr(api, "chat", lambda *args: "ok")
+    monkeypatch.setattr(api, "rain_next_24h", lambda lat, lon: None)
+    codes = [client.post("/api/assistant", json=ask).status_code for _ in range(assistant.PER_PERSON + 1)]
+    assert codes == [200] * assistant.PER_PERSON + [429]
+    assert client.post("/api/assistant", json={"messages": []}).status_code == 422
+
+
+def test_openai_is_used_when_its_key_is_set(client, monkeypatch):
+    import api
+    import assistant
+
+    assistant.reset_limits()
+    monkeypatch.setattr(api, "setting", lambda name, default="": "test-key" if name == "OPENAI_API_KEY" else default)
+    monkeypatch.setattr(api.openai_ai, "chat", lambda key, model, instructions, messages: f"openai:{model}")
+    monkeypatch.setattr(api, "rain_next_24h", lambda lat, lon: None)
+    ask = {"messages": [{"role": "user", "text": "hello"}]}
+    assert client.post("/api/assistant", json=ask).json() == {"reply": "openai:gpt-5.4-mini"}
+
+
+def test_second_gemini_key_takes_over_when_the_first_fails(client, monkeypatch):
+    import api
+    import assistant
+
+    assistant.reset_limits()
+    keys = {"GEMINI_API_KEY": "used-up", "GEMINI_API_KEY2": "fresh"}
+    monkeypatch.setattr(api, "setting", lambda name, default="": keys.get(name, default))
+    monkeypatch.setattr(api, "chat", lambda key, *rest: None if key == "used-up" else f"answered by {key}")
+    monkeypatch.setattr(api, "rate_photo", lambda key, model, kind, photo, mime:
+                        {"urgency": 5, "reason": key, "by_ai": key == "fresh"})
+    monkeypatch.setattr(api, "rain_next_24h", lambda lat, lon: None)
+    ask = {"messages": [{"role": "user", "text": "hello"}]}
+    assert client.post("/api/assistant", json=ask).json() == {"reply": "answered by fresh"}
+    assert api.rate_with_fallback("Leak", b"photo")["reason"] == "fresh"
+    keys["GEMINI_API_KEY2"] = "used-up"
+    assert client.post("/api/assistant", json=ask).status_code == 503
+    assert api.rate_with_fallback("Leak", b"photo")["by_ai"] is False

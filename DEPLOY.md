@@ -17,6 +17,7 @@ You need: a Google Cloud project with billing turned on, and a domain name (for 
    BETTER_AUTH_SECRET=at-least-32-random-characters
    BETTER_AUTH_API_KEY=from-the-better-auth-dashboard
    GEMINI_API_KEY=optional
+   GEMINI_API_KEY2=optional-second-key
    ```
 
 5. `sudo docker compose up -d --build`

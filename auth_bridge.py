@@ -35,7 +35,7 @@ def session_user(headers):
     return data["user"] if data else None
 
 
-@router.api_route("/api/auth/{path:path}", methods=["GET", "POST"])
+@router.api_route("/api/auth/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
 async def proxy(path: str, request: Request):
     """Same origin for the browser, so the session cookie just works."""
     headers = forwardable(request.headers) | {"x-forwarded-for": request.client.host}

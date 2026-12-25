@@ -1,33 +1,98 @@
 # Paani Alert
 
-Report water problems in Karachi, track the fix, and prove that a tanker really arrived.
+Report water problems in Karachi, book a water container, and see proof that the work got done.
 
 CodeStorm Karachi, Hack Day 2026. Track: Paani Alert.
+
+**Live:** https://35-200-162-148.sslip.io
 
 ## Problem
 
 Water problems go unreported, streets flood before anyone is warned, and tanker orders can be marked delivered without the customer agreeing.
 
-## What it does
+## Solution
 
-- **Report:** a leak, flooded street, open manhole, sewage overflow or wire in water, with photo and location. Gemini rates urgency from 1 to 5.
-- **Map:** new, in progress, fixed. A report is fixed only after staff send a new photo and a neighbour confirms.
-- **Tanker:** shows your place in the queue. The order closes only with your delivery code.
-- **Flood warning:** uses the rain forecast and known waterlogging spots.
+One web app for residents, drivers and the service team, built on one rule: **nothing is closed without proof**. A problem is Fixed only when staff send a new photo and a resident confirms it. A delivery closes only with the customer's 4-digit code. A complaint closes only when the person who made it says it is solved.
 
-## Two sides
+## Who does what
 
-- **Website** (`/`): services, live flood alerts, report tracking.
-- **User side** (`/app`): register with phone and password, then report a problem, book a water container, see and add flood warnings.
-- **Service side** (`/service`): password login. See reports with customer details, add container providers and available times, assign and close orders, publish and verify warnings.
+| Side | Address | Can do |
+|---|---|---|
+| Website | `/` | See services and live flood alerts, track a report |
+| Resident | `/app` | Report a problem, book a container, track the driver, chat, complain, rate, print a receipt |
+| Driver | `/driver` | Start a trip, share live location, chat, give a new time, close with the code |
+| Service team | `/service` | Handle reports, add providers, times and drivers, assign orders, answer complaints, publish warnings |
 
-Set the service password in `.streamlit/secrets.toml` (never commit it): `SERVICE_PASSWORD = "..."`
+## Architecture
 
-## Bookings, drivers and complaints
+```mermaid
+flowchart LR
+    subgraph People
+        R[Resident]
+        D[Driver]
+        S[Service team]
+    end
+    R & D & S -->|HTTPS| C[Caddy<br/>HTTPS certificate]
+    C --> A[FastAPI app<br/>also serves the React website]
+    A -->|/api/auth| B[Better Auth server<br/>Node]
+    A --> DB[(paani.db<br/>SQLite)]
+    B --> ADB[(auth.db<br/>SQLite)]
+    A --> AI[OpenAI or Gemini]
+    A --> W[Open-Meteo<br/>rain forecast]
+```
 
-- **Booking:** map pin, delivery window, timeline, late alert, price and printable receipt.
-- **Driver side** (`/driver`): the service team creates the account. Start the trip, share live location, chat, give a new time, close with the customer's code.
-- **Complaints:** from a booking, with category, text, voice note or photo. Priority sets the target times; only the person who complained can close it.
+The three services (Caddy, app, auth) run with Docker Compose on one Google Compute Engine VM.
+
+## Water container order
+
+```mermaid
+sequenceDiagram
+    actor R as Resident
+    participant A as Paani Alert
+    actor S as Service team
+    actor D as Driver
+    R->>A: Choose a free time and pin the house
+    A-->>R: Order, price and 4-digit code
+    S->>A: Assign a driver
+    D->>A: Start trip
+    loop While on the way
+        D->>A: Live location
+        A-->>R: Position and estimated minutes
+    end
+    D-->>R: Water arrives
+    R-->>D: Gives the code
+    D->>A: Close with the code
+    A-->>R: Delivered, receipt and rating
+```
+
+If no time is free, the order waits until the service team gives it one. The resident can dispute a delivery.
+
+## Problem report
+
+```mermaid
+stateDiagram-v2
+    [*] --> New: resident sends photo and location
+    New --> InProgress: staff start work
+    InProgress --> FixSubmitted: staff send an after photo
+    FixSubmitted --> Fixed: resident confirms
+    FixSubmitted --> InProgress: resident rejects
+    Fixed --> [*]
+```
+
+Public reports of the same type within 50 m are merged. Household problems stay private and are never merged.
+
+## Complaint
+
+```mermaid
+stateDiagram-v2
+    [*] --> Open: from a booking, with text, voice note or photo
+    Open --> Answered: team replies
+    Open --> Solved: team marks solved
+    Answered --> Solved: team marks solved
+    Solved --> Closed: person who complained confirms
+    Solved --> Open: not solved
+    Closed --> [*]
+```
 
 | Priority | Categories | First answer | Solved |
 |---|---|---|---|
@@ -35,17 +100,55 @@ Set the service password in `.streamlit/secrets.toml` (never commit it): `SERVIC
 | Medium | Late, less water, behaviour | 4 hours | 24 hours |
 | Normal | Overcharged, other | 24 hours | 3 days |
 
-Not built: online payment, flow meter, in-app voice calls, SMS alerts. Live location works only while the driver keeps the page open, and phones need HTTPS for location and microphone. The arrival time is a straight-line estimate without traffic.
+## AI
+
+- **Photo triage:** rates the urgency of a report photo from 1 to 5. Without AI a default rule per problem type is used, and the screen says so.
+- **Paani Madadgar:** a chat helper on the website and resident pages. It answers about booking, rain safety and the signed-in person's own order, complaint and report statuses, in the language of the question.
+
+```mermaid
+flowchart LR
+    Q[Question] --> L{Within the limit?<br/>10 per 10 minutes}
+    L -->|no| N[Ask to wait]
+    L -->|yes| F[Add statuses and times,<br/>rain forecast, warning areas]
+    F --> M[OpenAI or Gemini]
+    M --> Ans[Short answer]
+```
+
+The person's question and these statuses are sent to the AI service. The app does not add names, phones, addresses or delivery codes.
+
+Set at least one key in `.env`. When a key fails, runs out of quota or the model is busy, the next one takes over: both Gemini keys on one model, then both on the other, then OpenAI. Chat starts with the faster `gemini-flash-lite-latest`, photo rating with `gemini-flash-latest`.
+
+```
+GEMINI_API_KEY=your key
+GEMINI_API_KEY2=a second key (optional)
+# GEMINI_MODEL=gemini-flash-latest
+# OPENAI_API_KEY=last choice (optional)
+# OPENAI_MODEL=gpt-5.4-mini
+```
 
 ## Tech stack
 
-React, Vite, Tailwind CSS and Leaflet (OpenStreetMap) for the web app, built from our Stitch design. FastAPI, SQLite, Google Gemini API and Open-Meteo behind it.
+| Part | Tools |
+|---|---|
+| Web app | React, Vite, Tailwind CSS, Leaflet with OpenStreetMap, three.js, built from our Stitch design |
+| API | Python, FastAPI, SQLite |
+| Sign-in | Better Auth (Node) |
+| AI | OpenAI or Google Gemini |
+| Forecast | Open-Meteo |
+| Hosting | Docker Compose, Caddy, Google Compute Engine |
 
-Written in a functional style: pure rules in `core/rules.py`, side effects in `adapters/`, use cases in `services.py`, HTTP API in `api.py`, screens in `client/src/`.
+Written in a functional style: pure rules in `core/rules.py`, side effects in `adapters/`, use cases in `services.py`, HTTP API in `api.py` and the `*_api.py` files, screens in `client/src/`.
 
-## Run it
+## Run it locally
 
-Needs Python and Node.js.
+Needs Python and Node.js. Create `.env` in the project folder (never commit it):
+
+```
+BETTER_AUTH_SECRET=at least 32 random characters
+SERVICE_PASSWORD=password for the service team
+```
+
+Terminal 1:
 
 ```
 pip install -r requirements.txt
@@ -56,7 +159,7 @@ cd ..
 python -m uvicorn api:app --port 8000
 ```
 
-Customer accounts use Better Auth, which runs next to it. In a second terminal:
+Terminal 2, for customer accounts:
 
 ```
 cd auth-server
@@ -64,48 +167,37 @@ npm install
 npm start
 ```
 
-It reads `.env` in the project folder: `BETTER_AUTH_SECRET` (32+ random characters) and, for the dashboard, `BETTER_AUTH_API_KEY`.
-
 Open http://127.0.0.1:8000
 
-While changing the React code, keep the server running and also run `npm run dev` inside `client/`.
+While changing the React code, keep the server running and also run `npm run dev` inside `client/`. The older Streamlit screens in `views/` still work with `streamlit run app.py`.
 
-The older Streamlit screens in `views/` still work with `streamlit run app.py`.
+Tests: `pip install pytest httpx`, then `python -m pytest`.
 
-For Gemini, create `.streamlit/secrets.toml` (never commit it):
+## Deploy
 
-```
-GEMINI_API_KEY = "your key"
-GEMINI_MODEL = "gemini-flash-latest"
-```
+See [DEPLOY.md](DEPLOY.md).
 
-Without a key the app uses a default rule per problem type and says so on screen.
-
-Tests: `pip install pytest`, then `python -m pytest`.
-
-## Demo limits
+## Limits
 
 - Emails and phone numbers are not verified and there is no password reset. The old Streamlit staff screen has no login.
-- No KWSC data connection. The queue is our own.
+- No KW&SC data connection. The queue is our own.
+- Not built: online payment, flow meter, in-app voice calls, SMS alerts.
+- Live location works only while the driver keeps the page open. The arrival time is a straight-line estimate without traffic.
 - The 30 minutes per delivery estimate is an assumption.
 - Flood spot coordinates are approximate, and only some of the 19 reported spots are included.
-- Data is stored in SQLite and can reset on free hosting. Sample reports are labelled.
-- The IoT tank sensor is a future idea. It is not built.
+- The IoT tank sensor shown on the website is a planned idea. It is not built.
 
 ## Credits
 
 - Waterlogging spot names: [The Express Tribune, July 2026](https://tribune.com.pk/story/2619715/monsoon-flood-risk-looms-over-karachi), citing a KMC report.
 - Forecast: [Open-Meteo](https://open-meteo.com), CC BY 4.0.
 - Map data: OpenStreetMap contributors.
+- Footage and photos: [Pexels](https://www.pexels.com).
 
 ## AI tools used
 
-Claude (Anthropic) was used for research, planning and writing the code. Google Gemini rates report photos inside the app. Add any other tool your team used.
+Claude (Anthropic) was used for research, planning and writing the code. OpenAI or Google Gemini run inside the app. Add any other tool your team used.
 
 ## Team
 
 Add each member's name and contribution.
-
-## Deploy
-
-See [DEPLOY.md](DEPLOY.md).

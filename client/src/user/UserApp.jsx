@@ -3,6 +3,7 @@ import { api, useAction, useApi } from '../api.js';
 import { authClient } from '../auth.js';
 import ProfileForm from './ProfileForm.jsx';
 import Shell from '../Shell.jsx';
+import Assistant from '../shared/Assistant.jsx';
 import { Icon, LEVEL, Message, Notice } from '../ui.jsx';
 
 const LINKS = [
@@ -33,6 +34,8 @@ function Signed({ logout, suggestedName }) {
   }
   if (!me.data) return <div className="p-gutter-xl"><Notice error={me.error}>Loading…</Notice></div>;
   return (
+    <>
+    <Assistant />
     <Shell
       subtitle="Karachi Civic Water"
       links={LINKS}
@@ -49,6 +52,7 @@ function Signed({ logout, suggestedName }) {
         </>
       }
     />
+    </>
   );
 }
 

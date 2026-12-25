@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApi } from '../api.js';
 import { authClient } from '../auth.js';
+import Assistant from '../shared/Assistant.jsx';
 import { Badge, Icon, LEVEL, Notice, WarningList } from '../ui.jsx';
 import Brand from './Brand.jsx';
 import HeroBackdrop from './HeroBackdrop.jsx';
@@ -111,7 +112,7 @@ export default function Landing() {
                 ))}
               </dl>
             )}
-            <div role="group" aria-label="Background scene" className="ml-auto flex gap-gutter-xs rounded-full border border-white/20 bg-black/50 p-gutter-xs backdrop-blur">
+            <div role="group" aria-label="Background scene" className="mb-16 ml-auto flex gap-gutter-xs rounded-full border border-white/20 bg-black/50 p-gutter-xs backdrop-blur">
               {[[false, 'Karachi'], [true, 'Monsoon']].map(([value, label]) => (
                 <button key={label} type="button" aria-pressed={rain === value} onClick={() => setRain(value)} className={`rounded-full px-gutter-md py-gutter-xs font-label text-label-md ${rain === value ? 'bg-white text-deep-navy' : 'text-white/80'}`}>{label}</button>
               ))}
@@ -175,6 +176,7 @@ export default function Landing() {
           <div className="text-label-md text-light-primary-container"><p>Footage and photos: <a className="underline" href="https://www.pexels.com">Pexels</a></p><p>Official KW&amp;SC helpline: <a className="underline" href="tel:1334">1334</a></p><Link className="underline" to="/service">Service team login</Link> · <Link className="underline" to="/driver">Driver login</Link></div>
         </div>
       </footer>
+      <Assistant />
     </div>
   );
 }
