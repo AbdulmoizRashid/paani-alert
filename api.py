@@ -6,17 +6,18 @@ import time
 import tomllib
 from datetime import date, datetime, timedelta, timezone
 from datetime import time as clock
-from functools import partial
 from pathlib import Path
+from typing import Literal
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import Field
 
-from adapters import db
-from adapters.gemini import rate_photo
+from adapters import db, openai_ai
+from adapters.gemini import chat, rate_photo
 from adapters.weather import rain_next_24h
 from core import rules
+import assistant
 import auth
 import auth_bridge
 import booking
@@ -54,7 +55,39 @@ async def security_headers(request, call_next):
 def setting(name, default=""):
     secrets_file = ROOT / ".streamlit" / "secrets.toml"
     values = tomllib.loads(secrets_file.read_text(encoding="utf-8")) if secrets_file.exists() else {}
-    return values.get(name) or os.environ.get(name, default)
+    return values.get(name) or os.environ.get(name) or env_file().get(name) or default
+
+
+def env_file():
+    """NAME=value lines from .env, so a local run sees the same settings as Docker."""
+    path = ROOT / ".env"
+    lines = path.read_text(encoding="utf-8-sig").splitlines() if path.exists() else []
+    pairs = (line.split("=", 1) for line in lines if "=" in line and not line.lstrip().startswith("#"))
+    return {name.strip(): value.strip().strip("\"'") for name, value in pairs}
+
+
+def ai_services(job):
+    """(function, key, model) to try in order for "chat" or "photo": every Gemini key on one model, then on the other,
+    then OpenAI. Chat starts with the lighter, faster model; photos with the main one."""
+    gemini = chat if job == "chat" else rate_photo
+    models = (setting("GEMINI_MODEL", "gemini-flash-latest"), "gemini-flash-lite-latest")
+    keys = [key for name in ("GEMINI_API_KEY", "GEMINI_API_KEY2") if (key := setting(name))]
+    if job == "chat":
+        models = models[::-1]
+    choices = [(gemini, key, model) for model in models for key in keys]
+    if key := setting("OPENAI_API_KEY"):
+        other = openai_ai.chat if job == "chat" else openai_ai.rate_photo
+        choices.append((other, key, setting("OPENAI_MODEL", "gpt-5.4-mini")))
+    return choices
+
+
+def rate_with_fallback(kind, photo, mime="image/jpeg"):
+    """The first AI reading of the photo, or the default rule when every key fails."""
+    for rate, key, model in ai_services("photo"):
+        rating = rate(key, model, kind, photo, mime)
+        if rating["by_ai"]:
+            return rating
+    return rules.fallback_urgency(kind)
 
 
 def report_view(report):
@@ -260,9 +293,8 @@ def create_report(
         raise HTTPException(400, "Unknown problem type.")
     if not photo and not note.strip():
         raise HTTPException(400, "Add a photo or describe the problem.")
-    rate = partial(rate_photo, setting("GEMINI_API_KEY"), setting("GEMINI_MODEL", "gemini-flash-latest"))
     image = read_photo(photo) if photo else None
-    report_id, merged = services.submit_report(kind, note.strip(), (lat, lon), image, rate)
+    report_id, merged = services.submit_report(kind, note.strip(), (lat, lon), image, rate_with_fallback)
     link = {"report_id": report_id, "user_id": user["id"]}
     if not any(all(r[k] == v for k, v in link.items()) for r in db.fetch_all("report_users")):
         db.insert("report_users", link)
@@ -312,6 +344,46 @@ def user_warning(body: NewWarning, user=Depends(current_user)):
     check_place(body.area)
     db.insert("warnings", {**body.model_dump(), "user_id": user["id"], "created_at": db.now()})
     return {"ok": True}
+
+
+class ChatMessage(Body):
+    role: Literal["user", "bot"]
+    text: str = Field(min_length=1, max_length=1000)
+
+
+class Chat(Body):
+    messages: list[ChatMessage] = Field(min_length=1, max_length=10)
+
+
+def own_records(request):
+    """The signed-in customer's orders, complaints and reports, or None for a visitor."""
+    try:
+        account = auth_bridge.session_user(request.headers)
+    except HTTPException:
+        return None  # sign-in server is down: answer as for a visitor
+    user = account and linked_user(account["id"])
+    if not user:
+        return None
+    return orders.views(user_id=user["id"]), complaints_api.listing("user", user["id"]), my_reports(user)
+
+
+@app.post("/api/assistant")
+def ask_assistant(body: Chat, request: Request):
+    choices = ai_services("chat")
+    if not choices:
+        raise HTTPException(503, "The AI helper is not switched on yet. KW&SC helpline: 1334.")
+    if body.messages[-1].role != "user":
+        raise HTTPException(400, "Ask a question first.")
+    if not assistant.allowed(request.client.host):
+        raise HTTPException(429, "Too many questions. Please wait a few minutes.")
+    data = assistant.facts(flood(None, None, None), [w["area"] for w in warning_views()], booking.today(), own_records(request))
+    instructions = f"{assistant.INSTRUCTIONS}\n\n{data}"
+    history = [(m.role, m.text) for m in body.messages]
+    replies = (answer(key, model, instructions, history) for answer, key, model in choices)
+    reply = next((r for r in replies if r), None)  # the next key is asked only if this one fails
+    if not reply:
+        raise HTTPException(503, "The AI helper could not answer. Try again shortly.")
+    return {"reply": reply}
 
 
 # ---------- service side ----------

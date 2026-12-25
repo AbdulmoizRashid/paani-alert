@@ -8,3 +8,4 @@ pillow
 fastapi
 uvicorn
 python-multipart
+openai
