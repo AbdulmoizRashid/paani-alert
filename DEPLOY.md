@@ -26,6 +26,30 @@ Update later: `git pull && sudo docker compose up -d --build`
 
 Back up the data: `sudo docker compose cp app:/data/paani.db ./backup.db`
 
+## CI/CD (GitHub Actions)
+
+`.github/workflows/ci-cd.yml` runs the tests, builds the website and starts the Docker stack on every
+pull request. On `main` it then deploys to the VM. Do the manual setup above once first.
+
+On the VM, make a key that only GitHub will use, and allow it:
+
+```
+ssh-keygen -t ed25519 -N "" -C github-deploy -f ~/deploy_key
+cat ~/deploy_key.pub >> ~/.ssh/authorized_keys
+```
+
+In GitHub: Settings → Secrets and variables → Actions → New repository secret.
+
+| Secret | Value |
+|---|---|
+| `VM_HOST` | the VM's static IP |
+| `VM_USER` | the output of `whoami` on the VM |
+| `VM_SSH_KEY` | the output of `cat ~/deploy_key` |
+| `VM_KNOWN_HOSTS` | the VM's IP, a space, then the output of `cat /etc/ssh/ssh_host_ed25519_key.pub` |
+
+Then delete the private key from the VM: `rm ~/deploy_key`. This key can control the whole VM,
+so paste it only into the GitHub secret. Anyone who can push to `main` can deploy.
+
 ## Before real users
 
 - HTTPS is required: phones block location and microphone on plain HTTP.
