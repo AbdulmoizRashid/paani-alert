@@ -18,7 +18,7 @@ One web app for residents, drivers and the service team, built on one rule: **no
 
 | Side | Address | Can do |
 |---|---|---|
-| Website | `/` | See services and live flood alerts, track a report |
+| Website | `/` | See services and live flood alerts, read common questions |
 | Resident | `/app` | Report a problem, book a container, track the driver, chat, complain, rate, print a receipt |
 | Driver | `/driver` | Start a trip, share live location, chat, give a new time, close with the code |
 | Service team | `/service` | Handle reports, add providers, times and drivers, assign orders, answer complaints, publish warnings |
