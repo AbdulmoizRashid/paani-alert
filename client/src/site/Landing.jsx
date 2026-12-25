@@ -2,12 +2,12 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApi } from '../api.js';
 import { authClient } from '../auth.js';
-import { Badge, Icon, LEVEL, Notice, WarningList } from '../ui.jsx';
+import { Icon, LEVEL, Notice, WarningList } from '../ui.jsx';
 import Brand from './Brand.jsx';
 import HeroBackdrop from './HeroBackdrop.jsx';
 
 const SmartDelivery = lazy(() => import('./SmartDelivery.jsx'));
-const NAV = [['services', 'Services'], ['delivery', 'Smart delivery'], ['how', 'How it works'], ['alerts', 'Flood alerts'], ['track', 'Track'], ['faq', 'FAQ']];
+const NAV = [['services', 'Services'], ['delivery', 'Smart delivery'], ['how', 'How it works'], ['alerts', 'Flood alerts'], ['faq', 'FAQ']];
 const SERVICES = [
   ['add_a_photo', 'Report a water problem', 'Masla batayein', 'No supply, dirty water, leak, sewage or open manhole. Add a photo and pin the place.'],
   ['local_shipping', 'Book a water container', 'Container mangwayein', 'See the times that are actually free in your area and get a confirmation.'],
@@ -24,10 +24,10 @@ const STEPS = [
   ['3', 'Track it', 'See the status on your dashboard until it is done.'],
 ];
 const FAQ = [
-  ['Is this the official KW&SC website?', 'No. Paani Alert is an independent service. For official complaints call the KW&SC helpline 1334.'],
-  ['Who can see my name, phone and address?', 'Only you and the service team. Household problems (no supply, dirty water, container, other) are not shown on the public map.'],
-  ['What if no container is available?', 'Send a request anyway. The service team gives it a time when one opens.'],
-  ['What do I do in an emergency?', 'Stay away from standing water and electric wires, and call the emergency services first.'],
+  ['Is this the official KW&SC website?', 'No. Paani Alert is an independent service and is not connected to KW&SC or the Government of Sindh. A report or booking made here is handled by the Paani Alert service team and does not reach KW&SC. For an official complaint, call the KW&SC helpline 1334.'],
+  ['Who can see my name, phone and address?', 'You and the service team. When a driver is assigned to your order, that driver also sees your name, phone and address. Household problems (no water supply, dirty water, container problem and other) are not shown on the public map. Leaks, flooded streets, open manholes, sewage overflows and wires in water are shown to everyone with their place, note and photo, but without your name, phone or address. Your password is stored scrambled, so the team cannot read it.'],
+  ['What if no container is available?', 'Send your request anyway. It waits as a pending order, and the service team gives it a time when one opens. You can follow it on your dashboard. When the container arrives, give your 4-digit code only after you have received the water. If something is wrong, you can dispute the delivery.'],
+  ['What do I do in an emergency?', 'Do not use this website first. Move away from standing water, never touch a fallen or submerged wire, and keep children away from open manholes. Call Rescue 1122 or Edhi 115, and for electricity danger call K-Electric on 118. When you are safe, report the place here so that others are warned.'],
 ];
 
 const Section = ({ id, title, sub, children }) => (
@@ -37,24 +37,6 @@ const Section = ({ id, title, sub, children }) => (
     <div className="mt-gutter-lg">{children}</div>
   </section>
 );
-
-function Track() {
-  const [number, setNumber] = useState('');
-  const [wanted, setWanted] = useState(null);
-  const { data } = useApi(wanted && '/reports', 30000);
-  const found = data?.find((r) => r.id === wanted);
-  return (
-    <div className="card flex max-w-xl flex-col gap-gutter-md">
-      <form className="flex gap-gutter-sm" onSubmit={(e) => { e.preventDefault(); setWanted(Number(number)); }}>
-        <input className="field" type="number" min="1" required placeholder="Report number" aria-label="Report number" value={number} onChange={(e) => setNumber(e.target.value)} />
-        <button className="btn-primary">Track</button>
-      </form>
-      {data && (found
-        ? <div className="flex items-center justify-between gap-gutter-md"><b className="text-deep-navy">#{found.id} {found.type}</b><Badge status={found.status} /></div>
-        : <Notice>No public report with this number. Household reports are visible after you log in.</Notice>)}
-    </div>
-  );
-}
 
 function useScrolled() {
   const [scrolled, setScrolled] = useState(false);
@@ -100,7 +82,6 @@ export default function Landing() {
             <p className="mt-gutter-md max-w-xl text-body-lg text-light-primary-container">Paani ka masla batayein, container mangwayein, aur barish se pehle khabardar rahein.</p>
             <div className="mt-gutter-xl flex flex-wrap gap-gutter-md">
               <Link to={cta[0]} className="btn bg-water-blue px-gutter-lg py-gutter-md text-label-lg text-deep-navy">{cta[1]}</Link>
-              <a href="#track" className="btn border border-white/40 bg-white/10 px-gutter-lg py-gutter-md text-label-lg backdrop-blur">Track a report</a>
             </div>
           </div>
           <div className="flex flex-wrap items-end justify-between gap-gutter-md">
@@ -161,8 +142,6 @@ export default function Landing() {
         </div>
       </Section>
 
-      <Section id="track" title="Track a report" sub="Apni report ka number likhein"><Track /></Section>
-
       <Section id="faq" title="Questions">
         <div className="flex max-w-3xl flex-col gap-gutter-sm">
           {FAQ.map(([q, a]) => <details key={q} className="card"><summary className="cursor-pointer font-label text-label-lg text-deep-navy">{q}</summary><p className="mt-gutter-sm">{a}</p></details>)}
@@ -170,9 +149,38 @@ export default function Landing() {
       </Section>
 
       <footer className="mt-auto bg-deep-navy text-light-on-primary">
-        <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-gutter-lg px-gutter-md py-section">
-          <div className="max-w-md"><Brand light /><p className="mt-gutter-sm text-label-md text-light-primary-container">Independent service. Not affiliated with KW&amp;SC or the Government of Sindh.</p></div>
-          <div className="text-label-md text-light-primary-container"><p>Footage and photos: <a className="underline" href="https://www.pexels.com">Pexels</a></p><p>Official KW&amp;SC helpline: <a className="underline" href="tel:1334">1334</a></p><Link className="underline" to="/service">Service team login</Link> · <Link className="underline" to="/driver">Driver login</Link></div>
+        <div className="mx-auto grid max-w-6xl gap-gutter-xl px-gutter-md py-section sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <Brand light />
+            <p className="mt-gutter-sm text-label-md text-light-primary-container">Report water problems, book a water container and get flood warnings in Karachi.</p>
+          </div>
+          <nav aria-label="Footer">
+            <h2 className="font-label text-label-lg text-water-blue">Explore</h2>
+            <ul className="mt-gutter-sm space-y-gutter-xs text-label-md text-light-primary-container">
+              {NAV.map(([id, label]) => <li key={id}><a className="hover:underline" href={`#${id}`}>{label}</a></li>)}
+              <li><Link className="hover:underline" to="/service">Service team login</Link></li>
+              <li><Link className="hover:underline" to="/driver">Driver login</Link></li>
+            </ul>
+          </nav>
+          <div>
+            <h2 className="font-label text-label-lg text-water-blue">Contact us</h2>
+            <p className="mt-gutter-sm text-label-md text-light-primary-container">Questions, feedback or help with your booking:</p>
+            <a className="mt-gutter-xs inline-flex items-center gap-gutter-sm font-title text-title-lg hover:underline" href="tel:+923321319257"><Icon name="call" />0332-1319257</a>
+          </div>
+          <div>
+            <h2 className="font-label text-label-lg text-water-blue">Official and emergency</h2>
+            <ul className="mt-gutter-sm space-y-gutter-xs text-label-md text-light-primary-container">
+              {[['KW&SC helpline', '1334'], ['Rescue', '1122'], ['Edhi ambulance', '115'], ['K-Electric', '118']].map(([name, number]) => (
+                <li key={number}>{name}: <a className="underline" href={`tel:${number}`}>{number}</a></li>
+              ))}
+            </ul>
+          </div>
+        </div>
+        <div className="border-t border-white/15">
+          <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-gutter-sm px-gutter-md py-gutter-md text-label-md text-light-primary-container">
+            <p>&copy; 2026 Paani Alert. Independent service, not affiliated with KW&amp;SC or the Government of Sindh.</p>
+            <p>Footage and photos: <a className="underline" href="https://www.pexels.com">Pexels</a></p>
+          </div>
         </div>
       </footer>
     </div>
